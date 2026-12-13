@@ -1,12 +1,12 @@
 import {resetPreview,previewRpc,simulateCompany} from './preview.js';
-import {page,panel,form,list,search,dataTable,action,executionCell,paginateRecords,notice} from '../../common_v2/assemblies/components.js';
+import {page,panel,form,dataTable,action,executionCell,paginateRecords,notice} from '../../common_v2/assemblies/components.js';
 import {esc,control,searchFields,pagination} from '../../common_v2/atoms/interactive.js';
 import {bindActions,bindInputs,syncDirtyButton} from '../../common_v2/atoms/actions.js';
 import {supportScreen,canCreate,validPurpose,validEnd,openState,statusOf} from '../web02-v2/support.js';
 // WEB03: no real AUTH / RPC connection.
 const ERP_ID=1, scope=Object.freeze({id:ERP_ID,company_code:'HRCOMP',company_name:'HR COMP ERP',active_yn:'Y'});
 const $=id=>document.getElementById(id), app=$('app'), auth=$('auth-panel'), status=$('portal-status'), logout=$('logout-button');
-let category='',categoryInput='',searchExpanded=true,sort={key:'display_order',dir:1};
+let category='',categoryInput='',sort={key:'display_order',dir:1};
 const labels={master:'모듈 기본정보관리',modules:'사용모듈관리',support:'유지보수관리'};
 const col=(key,label)=>({key,label}); const flags=['Y','N'];
 let mode='modules',master=[],rows=[],draft={},original={},editor=null,supportView='list',selected=null,logs=[],more=false,pn=1,busy=false,allowed=false;
@@ -26,25 +26,22 @@ const choice=r=>`<label class="cv2-auth-permission ${(draft[r.module_code]??r.ac
 const filtered=rs=>rs.map(r=>({...r,category:categoryOf(r)})).filter(r=>!category||r.category===category);
 const sorted=rs=>rs.slice().sort((a,b)=>{const x=a[sort.key],y=b[sort.key];return sort.dir*(typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??''),'ko',{numeric:true}));});
 const paged=rs=>{const p=paginateRecords(sorted(rs),pn);pn=p.pageNumber;return p;};
-const searchCard=()=>search({title:'검색조건',expanded:searchExpanded,fields:[{id:'module_category',label:'Category',type:'select',options:[...new Set(rows.map(categoryOf))]}],values:{module_category:categoryInput},tools:[action('검색','module-search',{variant:'primary'})]});
+const filterRow=()=>`<div class="usage-filter-row">${searchFields([{id:'module_category',label:'Category',type:'select',options:[...new Set(rows.map(categoryOf))]}],{module_category:categoryInput})}${action('검색','module-search',{variant:'primary'})}</div>`;
 
 function login(msg=''){
- allowed=false;clearDraft();app.hidden=true;app.replaceChildren();logout.hidden=true;$('guide-button').hidden=true;$('user-label').textContent='';auth.hidden=false;auth.innerHTML='<div class="login-card"><div class="login-brand">HR COMP ERP · TEST</div><h2>시스템 관리자 화면 검토</h2><p>WEB03 V4는 가상 DATA 전용입니다. 실제 이메일·비밀번호 입력 및 운영 DB 접속은 차단되어 있습니다.</p><button id="login-button" type="button">TEST 화면 열기</button></div>';message(msg,!!msg);
+ allowed=false;clearDraft();app.hidden=true;app.replaceChildren();logout.hidden=true;$('guide-button').hidden=true;$('user-label').textContent='';auth.hidden=false;auth.innerHTML='<div class="login-card"><div class="login-brand">HR COMP ERP · TEST</div><h2>시스템 관리자 화면 검토</h2><p>WEB03 V5는 가상 DATA 전용입니다. 실제 이메일·비밀번호 입력 및 운영 DB 접속은 차단되어 있습니다.</p><button id="login-button" type="button">TEST 화면 열기</button></div>';message(msg,!!msg);
  $('login-button').onclick=async()=>{const b=$('login-button');b.disabled=true;try{resetPreview();await start();}catch(e){login(e.message||'TEST 화면 오류');}finally{b.disabled=false;}};
 }
 async function start(){master=await verify();allowed=true;auth.hidden=true;auth.replaceChildren();app.hidden=false;logout.hidden=false;$('guide-button').hidden=false;$('user-label').textContent='SYSTEM ADMIN · TEST ONLY';await load('modules');}
-async function load(next=mode){master=await verify();if(next!==mode){category='';categoryInput='';searchExpanded=true;sort={key:'display_order',dir:1};}mode=next;pn=1;clearDraft();supportView='list';selected=null;logs=[];more=false;if(mode==='modules')rows=await rpc('rpc_admin_company_module_query',{p_erp_id:ERP_ID})??[];else if(mode==='support')rows=await rpc('rpc_support_request_query',{p_erp_id:ERP_ID})??[];else rows=master;render();}
-function render(){if(!allowed)return;const disclosure=app.querySelector('.cv2-search-disclosure');if(disclosure)searchExpanded=disclosure.open;
+async function load(next=mode){master=await verify();if(next!==mode){category='';categoryInput='';sort={key:'display_order',dir:1};}mode=next;pn=1;clearDraft();supportView='list';selected=null;logs=[];more=false;if(mode==='modules')rows=await rpc('rpc_admin_company_module_query',{p_erp_id:ERP_ID})??[];else if(mode==='support')rows=await rpc('rpc_support_request_query',{p_erp_id:ERP_ID})??[];else rows=master;render();}
+function render(){if(!allowed)return;
  const children=[panel({title:'시스템관리 메뉴',kind:'admin-nav',tools:Object.entries(labels).map(([k,v])=>action(v,'nav:'+k,{variant:mode===k?'primary':'secondary'}))})];
- if(mode==='master'&&!editor)children.push(searchCard());
  if(mode==='modules'){
  const display=filtered(rows).map(r=>({...r,active_yn:draft[r.module_code]??r.active_yn}));const p=paged(display);
- const filters=searchFields([{id:'module_category',label:'Category',type:'select',options:[...new Set(rows.map(categoryOf))]}],{module_category:categoryInput});
- const filterRow=`<div class="usage-filter-row">${filters}${action('검색','module-search',{variant:'primary'})}</div>`;
  const grid=dataTable({columns:[col('category','Category'),col('module_code','모듈코드'),col('module_name','모듈명'),{...col('active_yn','사용'),render:(_,r)=>choice(r)}],records:p.records,sort});
- children.push(panel({title:'사용모듈관리',kind:'usage-merged',meta:`전체 ${display.length}건`,tools:[action('전체사용','module-all-y'),action('전체미사용','module-all-n'),action('수정취소','module-cancel',{disabled:!dirty()}),action('수정저장','module-save',{variant:'primary',disabled:!dirty()})],children:filterRow+grid+pagination(p.pageNumber,p.pages)+notice('전체사용·전체미사용은 검색조건과 관계없이 전체 모듈에 적용합니다. 독립 직송관리는 비활성 유지합니다.')}));
+ children.push(panel({title:'사용모듈관리',kind:'usage-merged',meta:`전체 ${display.length}건`,tools:[action('전체사용','module-all-y'),action('전체미사용','module-all-n'),action('수정취소','module-cancel',{disabled:!dirty()}),action('수정저장','module-save',{variant:'primary',disabled:!dirty()})],children:filterRow()+grid+pagination(p.pageNumber,p.pages)+notice('전체사용·전체미사용은 검색조건과 관계없이 전체 모듈에 적용합니다. 독립 직송관리는 비활성 유지합니다.')}));
  }else if(mode==='master'&&editor){const edit=editor==='edit';children.push(form({title:edit?'모듈 수정':'모듈 등록',meta:edit?esc(original.module_code):'',fields:edit?masterFields.slice(1):masterFields,values:draft,tools:[action(edit?'수정취소':'등록취소','master-cancel'),action(edit?'수정저장':'등록저장','master-save',{variant:'primary',disabled:!validMaster()})]}));}
- else if(mode==='master'){const display=filtered(master);const p=paged(display);children.push(list({title:'모듈 기본정보관리',meta:`전체 ${display.length}건`,columns:[col('category','Category'),col('module_code','모듈코드'),col('module_name','모듈명'),col('display_order','순서'),{...col('dev_status','개발상태'),render:v=>esc(({COMPLETED:'개발완료',PLANNED:'개발예정'})[v]??v)},col('web_url','WEB 주소'),col('active_yn','사용')],records:p.records,sort,pageNumber:p.pageNumber,pages:p.pages,tools:[action('등록','master-create',{variant:'primary'})],extraColumns:[{label:'실행'}],extraCells:r=>[executionCell([action('수정','master-edit:'+r.module_code,{disabled:fixedModule(r.module_code)}),action('삭제','master-delete:'+r.module_code,{disabled:fixedModule(r.module_code)||r.dev_status==='COMPLETED'})])]}));}
+ else if(mode==='master'){const display=filtered(master);const p=paged(display);const grid=dataTable({columns:[col('category','Category'),col('module_code','모듈코드'),col('module_name','모듈명'),col('display_order','순서'),{...col('dev_status','개발상태'),render:v=>esc(({COMPLETED:'개발완료',PLANNED:'개발예정'})[v]??v)},col('web_url','WEB 주소'),col('active_yn','사용')],records:p.records,sort,extraColumns:[{label:'실행'}],extraCells:r=>[executionCell([action('수정','master-edit:'+r.module_code,{disabled:fixedModule(r.module_code)}),action('삭제','master-delete:'+r.module_code,{disabled:fixedModule(r.module_code)||r.dev_status==='COMPLETED'})]) ]});children.push(panel({title:'모듈 기본정보관리',kind:'master-merged',meta:`전체 ${display.length}건`,tools:[action('등록','master-create',{variant:'primary'})],children:filterRow()+grid+pagination(p.pageNumber,p.pages)}));}
 
  else {
  children.push(...supportScreen({company:scope,rows,view:supportView,selected,draft,logs,more,pageNumber:pn,preview:true}));

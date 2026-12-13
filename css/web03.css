@@ -10,9 +10,9 @@
 #guide-button{font:inherit;color:white;border:1px solid #8ca8bd;background:transparent;border-radius:6px;padding:8px 12px;cursor:pointer}#admin-guide-dialog{width:min(680px,94vw);max-height:85vh;padding:20px;border:1px solid #c9d7e8;border-radius:8px;color:#17375f;line-height:1.65}#admin-guide-dialog::backdrop{background:#132a4660}.guide-head{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #d5dfe9}.guide-head h2{font-size:18px;margin:0 0 10px}@media(max-width:760px){.draft-note{margin:8px 10px}#app>.cv2-app{padding-top:12px}.admin-nav .cv2-row{flex-wrap:wrap}}
 
 /* 사용모듈관리: 검색 및 LIST를 한 COMMON 카드 안에 배치 */
-#app .usage-merged .usage-filter-row{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:0 0 12px;margin:0 0 10px;border-bottom:1px solid #d5e0ef}
-#app .usage-merged .usage-filter-row .cv2-semantic-fields{flex:0 1 auto}
-#app .usage-merged .usage-filter-row .cv2-button{flex:none}
+#app :is(.usage-merged,.master-merged) .usage-filter-row{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:0 0 12px;margin:0 0 10px;border-bottom:1px solid #d5e0ef}
+#app :is(.usage-merged,.master-merged) .usage-filter-row .cv2-semantic-fields{flex:0 1 auto}
+#app :is(.usage-merged,.master-merged) .usage-filter-row .cv2-button{flex:none}
 #app .usage-merged .cv2-table th:last-child,#app .usage-merged .cv2-table td:last-child{width:132px;text-align:center}
 #app .usage-merged .cv2-auth-permission.is-disabled{background:#edf0f4;color:#475569;border-color:#a9b8c8}
 #app .usage-merged .cv2-auth-permission.is-changed{border-color:#235fa5}
