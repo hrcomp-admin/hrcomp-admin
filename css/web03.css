@@ -1,2 +1,20 @@
 /* WEB03: admin-only layout, shared COMMON_V2 component sizes retained. */
-#app{padding:0;margin:0;max-width:none}#app>.cv2-app{padding-top:16px;padding-bottom:20px}.draft-note{max-width:calc(var(--cv2-page-max-width) - 2 * var(--cv2-page-padding-x));margin:8px auto 0;padding:6px 12px}.admin-nav .cv2-card__header{margin-bottom:0;padding-bottom:0;border-bottom:0}.admin-nav .cv2-card__body:empty{display:none}.cv2-auth-permission{min-width:116px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 10px;border:1px solid #d5dfe9;border-radius:5px;background:#f6f8fb;cursor:pointer}.cv2-auth-permission span{white-space:nowrap}.cv2-auth-permission input{accent-color:#235fa5;flex:none}.cv2-auth-permission.is-changed{border-color:#235fa5;background:#eaf2ff}.cv2-auth-permission.is-fixed{opacity:.65;cursor:default}#guide-button{font:inherit;color:white;border:1px solid #8ca8bd;background:transparent;border-radius:6px;padding:8px 12px;cursor:pointer}#admin-guide-dialog{width:min(680px,94vw);max-height:85vh;padding:20px;border:1px solid #c9d7e8;border-radius:8px;color:#17375f;line-height:1.65}#admin-guide-dialog::backdrop{background:#132a4660}.guide-head{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #d5dfe9}.guide-head h2{font-size:18px;margin:0 0 10px}@media(max-width:760px){.draft-note{margin:8px 10px}#app>.cv2-app{padding-top:12px}.admin-nav .cv2-row{flex-wrap:wrap}}
+#app{padding:0;margin:0;max-width:none}#app>.cv2-app{padding-top:16px;padding-bottom:20px}.draft-note{max-width:calc(var(--cv2-page-max-width) - 2 * var(--cv2-page-padding-x));margin:8px auto 0;padding:6px 12px}.admin-nav .cv2-card__header{margin-bottom:0;padding-bottom:0;border-bottom:0}.admin-nav .cv2-card__body:empty{display:none}/* 사용모듈관리 전용: 사용/미사용 모두 같은 크기의 명확한 상태 표시. */
+#app .cv2-auth-permission{box-sizing:border-box;width:100px;min-width:100px;max-width:100px;display:inline-flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 9px;min-height:28px;border:1px solid #a9b8c8;border-radius:5px;background:#e9edf2;color:#46566a;cursor:pointer;vertical-align:middle}
+#app .cv2-auth-permission span{white-space:nowrap;font-weight:500}
+#app .cv2-auth-permission input{accent-color:#235fa5;flex:none;width:14px;height:14px;margin:0;cursor:inherit}
+#app .cv2-auth-permission.is-enabled{border-color:#c4d6eb;background:#eef4fc;color:#164779}
+#app .cv2-auth-permission.is-changed{border-color:#235fa5;box-shadow:inset 0 0 0 1px #235fa5}
+#app .cv2-auth-permission.is-fixed{border-color:#c3cbd5;background:#e9edf2;color:#596779;cursor:default}
+#app .cv2-auth-permission:focus-within{outline:2px solid #235fa5;outline-offset:2px}
+#guide-button{font:inherit;color:white;border:1px solid #8ca8bd;background:transparent;border-radius:6px;padding:8px 12px;cursor:pointer}#admin-guide-dialog{width:min(680px,94vw);max-height:85vh;padding:20px;border:1px solid #c9d7e8;border-radius:8px;color:#17375f;line-height:1.65}#admin-guide-dialog::backdrop{background:#132a4660}.guide-head{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #d5dfe9}.guide-head h2{font-size:18px;margin:0 0 10px}@media(max-width:760px){.draft-note{margin:8px 10px}#app>.cv2-app{padding-top:12px}.admin-nav .cv2-row{flex-wrap:wrap}}
+
+/* 사용모듈관리: 검색 및 LIST를 한 COMMON 카드 안에 배치 */
+#app .usage-merged .usage-filter-row{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:0 0 12px;margin:0 0 10px;border-bottom:1px solid #d5e0ef}
+#app .usage-merged .usage-filter-row .cv2-semantic-fields{flex:0 1 auto}
+#app .usage-merged .usage-filter-row .cv2-button{flex:none}
+#app .usage-merged .cv2-table th:last-child,#app .usage-merged .cv2-table td:last-child{width:132px;text-align:center}
+#app .usage-merged .cv2-auth-permission.is-disabled{background:#edf0f4;color:#475569;border-color:#a9b8c8}
+#app .usage-merged .cv2-auth-permission.is-changed{border-color:#235fa5}
+#app .usage-merged .cv2-auth-permission.is-fixed{background:#e9edf2;color:#596779;border-color:#c3cbd5}
+#app .usage-merged .cv2-message{margin:10px 0 0}
