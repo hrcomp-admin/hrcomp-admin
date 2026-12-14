@@ -1,0 +1,30 @@
+// Maintenance administration. All authorization and lifecycle checks are enforced by DB RPCs.
+import {action, list, panel, form, notice, executionCell, paginateRecords} from '../../common_v2/assemblies/components.js';
+import {esc} from '../../common_v2/atoms/interactive.js';
+
+export const states = Object.freeze({PENDING:'승인대기',APPROVED:'승인완료',ACTIVE:'진행중',REJECTED:'거절',CANCELLED:'취소',REVOKED:'권한회수',EXPIRED:'기간만료',CLOSED:'종료'});
+const modeLabel = m => ({READ:'조회',WRITE:'시스템 유지보수'})[m] || '—';
+const col = (key,label) => ({key,label});
+const date = value => value ? new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}) : '—';
+export const openState = status => ['PENDING','APPROVED','ACTIVE'].includes(status);
+export function statusOf(r,now=Date.now()) {
+  return ['APPROVED','ACTIVE'].includes(r.status) && r.expires_at && Date.parse(r.expires_at)<=now ? 'EXPIRED' : r.status;
+}
+export function canCreate(company,rows) {return company?.active_yn==='Y' && !rows.some(r=>openState(statusOf(r)));}
+export function canEnter(r) {const s=statusOf(r);return ['READ','WRITE'].includes(r.approved_mode)&&!!r.expires_at&&Date.parse(r.expires_at)>Date.now()&&(s==='APPROVED'||(s==='ACTIVE'&&r.effective_mode===r.approved_mode));}
+export function validPurpose(draft) {const n=[...(draft.support_purpose||'').trim()].length;return n>=1&&n<=2000&&['READ','WRITE'].includes(draft.support_mode);}
+export function validEnd(draft,r) {const n=[...(draft.support_note||'').trim()].length;return !!r&&openState(statusOf(r))&&n<=4000&&(statusOf(r)!=='ACTIVE'||n>0);}
+const textArea=(key,label,value,max,required=false)=>`<label class="cv2-field" style="display:block;margin:10px 0"><span>${esc(label)}${required?' *':''}</span><textarea data-key="${esc(key)}" rows="4" maxlength="${max}" style="display:block;width:100%;max-width:760px;box-sizing:border-box;resize:vertical;padding:8px;margin-top:6px;font:inherit;border:1px solid #bdc9d6;border-radius:5px">${esc(value)}</textarea></label>`;
+const info=(pairs)=>`<dl class="support-info">${pairs.map(([k,v])=>`<div class="support-info-item${['목적','처리결과','요청번호'].includes(k)?' support-info-wide':''}"><dt>${esc(k)}</dt><dd>${esc(v??'—')}</dd></div>`).join('')}</dl>`;
+const summary=pairs=>`<div class="support-kpis">${pairs.map(([k,v])=>`<div class="support-kpi"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('')}</div>`;
+const modeText=m=>`<span class="${m==='WRITE'?'support-write':'support-mode'}">${esc(modeLabel(m))}</span>`;
+const stateText=s=>`<span class="support-state ${s==='PENDING'?'support-pending':['APPROVED','ACTIVE'].includes(s)?'support-active':'support-ended'}">${esc(states[s]||s)}</span>`;
+const detail=(r)=>info([['회사',`${r.erp_code} / ${r.erp_name}`],['요청번호',r.request_id],['요청자',r.requester_name||r.requester_id],['요청일시',date(r.requested_at)],['목적',r.purpose],['요청권한',modeLabel(r.requested_mode)],['상태',states[statusOf(r)]||statusOf(r)],['승인권한',modeLabel(r.approved_mode)],['승인일시',date(r.decided_at)],['허용 만료일시',date(r.expires_at)],['시작일시',date(r.started_at)],['종료일시',date(statusOf(r)==='EXPIRED'?r.expires_at:r.ended_at)],['처리결과',r.result_note||'—']]);
+export function supportScreen({company,rows,view,selected,draft,logs,more,pageNumber,preview=false}) {
+  const r=rows.find(x=>x.request_id===selected);
+  const normalized=rows.map(x=>({...x,status:statusOf(x)}));
+  const count=s=>normalized.filter(x=>x.status===s).length;
+  if(view==='detail'&&r) return [panel({title:'유지보수 상세',tools:[action('목록으로','support:back')],children:detail(r)+notice('하나의 유지보수 승인은 목적 및 기간 범위 내 운영 ERP·WEB·DB·AUTH·Storage·Edge 변경을 포함합니다. 외부 서비스 권한 부여·회수는 별도 확인이 필요합니다.') }),list({title:'작업이력',meta:logs.length+'건 조회',columns:[{...col('changed_at','작업일시'),render:v=>esc(date(v))},col('company_id','거래회사 ID'),col('table_name','대상 TABLE'),col('operation','변경 유형'),{...col('row_key','대상 키'),render:v=>esc(JSON.stringify(v??{}))},col('actor_id','작업자')],records:logs,tools:more?[action('이전 이력 더 보기','support:more')]:[],empty:'기록된 업무 DATA 변경이 없습니다.'})];
+  const p=paginateRecords(normalized,pageNumber);
+  return [panel({title:'유지보수 현황',meta:'HR COMP ERP 기준',children:summary([['승인대기',count('PENDING')+'건'],['승인완료',count('APPROVED')+'건'],['진행중',count('ACTIVE')+'건'],['종료 및 기타',normalized.length-count('PENDING')-count('APPROVED')-count('ACTIVE')+'건']]),tools:[]}),list({title:'유지보수 요청 및 이력',meta:'전체 '+normalized.length+'건',columns:[{...col('requested_at','요청일시'),render:v=>esc(date(v))}, {...col('purpose','유지보수 목적'),remark:true}, {...col('requested_mode','요청권한'),render:v=>modeText(v)},{...col('approved_mode','승인권한'),render:v=>modeText(v)},{...col('status','상태'),render:v=>stateText(v)},{...col('expires_at','허용 만료일시'),render:v=>esc(date(v))}],records:p.records,pageNumber:p.pageNumber,pages:p.pages,extraColumns:[{label:'실행'}],extraCells:r=>[executionCell([action('상세','support:detail:'+r.request_id)])],empty:'등록된 유지보수 요청이 없습니다.'}),notice('실제 유지보수 이력 조회 전용입니다. 운영 전환 전에는 요청등록·승인·시작·종료를 실행하지 않습니다.')];
+}
