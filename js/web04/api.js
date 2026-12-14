@@ -17,3 +17,7 @@ export async function createSupportRequest(args){
  const {data,error}=await client.rpc('rpc_support_request_create',args);if(error)throw error;return data;
 }
 export async function checkConnection(){const r=await fetch(url.origin+'/auth/v1/settings',{method:'GET',headers:{apikey:key},cache:'no-store',credentials:'omit',redirect:'error'});if(!r.ok)throw Error('AUTH connection failed');const d=await r.json();if(!d||typeof d!=='object'||Array.isArray(d))throw Error('AUTH settings invalid');return true;}
+
+export async function saveModuleSettings(args){
+ const {data,error}=await client.rpc('rpc_admin_company_module_save',args);if(error)throw error;return data;
+}

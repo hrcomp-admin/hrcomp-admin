@@ -1,9 +1,9 @@
-import {client, rpcRead, createSupportRequest, checkConnection} from './api.js?v=04b1';
+import {client, rpcRead, createSupportRequest, saveModuleSettings, checkConnection} from './api.js?v=04c1';
 import {page,panel,form,dataTable,action,executionCell,paginateRecords,notice} from '../../common_v2/assemblies/components.js';
 import {esc,control,searchFields,pagination} from '../../common_v2/atoms/interactive.js';
 import {bindActions,bindInputs,syncDirtyButton} from '../../common_v2/atoms/actions.js';
 import {supportScreen,canCreate,validPurpose,validEnd,openState,statusOf} from './support.js?v=04b1';
-// WEB04B: live reads and pending support request creation only.
+// WEB04C: real staged module settings; production authorization not cut over.
 const ERP_ID=1, scope=Object.freeze({id:ERP_ID,company_code:'HRCOMP',company_name:'HR COMP ERP',active_yn:'Y'});
 const $=id=>document.getElementById(id), app=$('app'), auth=$('auth-panel'), status=$('portal-status'), logout=$('logout-button');
 let category='',categoryInput='',sort={key:'display_order',dir:1};
@@ -22,9 +22,12 @@ const masterFields=[{id:'module_code',label:'모듈코드',required:true},{id:'m
 const fixedModule=code=>code==='directshipment'; // separately disabled by agreed HR COMP policy
 const validMaster=()=>dirty()&&/^[a-z][a-z0-9]{0,49}$/.test(draft.module_code||'')&&!fixedModule(draft.module_code)&&!!draft.module_name?.trim()&&!!draft.category?.trim()&&String(draft.display_order).trim()!==''&&Number.isInteger(Number(draft.display_order))&&Number(draft.display_order)>=0&&flags.includes(draft.active_yn)&&['PLANNED','COMPLETED'].includes(draft.dev_status)&&(!draft.web_url||/^https:\/\/[^\s]+$/.test(draft.web_url))&&(draft.dev_status!=='COMPLETED'||!!draft.web_url);
 const categoryOf=r=>r.category||master.find(m=>m.module_code===r.module_code)?.category||'미분류';
-const choice=r=>`<label class="cv2-auth-permission ${(draft[r.module_code]??r.active_yn)==='Y'?'is-enabled':'is-disabled'}${Object.hasOwn(draft,r.module_code)?' is-changed':''}${fixedModule(r.module_code)?' is-fixed':''}"><span>${(draft[r.module_code]??r.active_yn)==='Y'?'사용':'미사용'}</span><input type="checkbox" data-module="${esc(r.module_code)}" aria-label="${esc(r.module_name)} 사용 여부" ${(draft[r.module_code]??r.active_yn)==='Y'?'checked':''} disabled></label>`;
+const moduleValue=r=>draft[r.module_code]??r.active_yn;
+const choice=r=>`<label class="cv2-auth-permission ${(draft[r.module_code]??r.active_yn)==='Y'?'is-enabled':'is-disabled'}${Object.hasOwn(draft,r.module_code)?' is-changed':''}${fixedModule(r.module_code)?' is-fixed':''}"><span>${(draft[r.module_code]??r.active_yn)==='Y'?'사용':'미사용'}</span><input type="checkbox" data-module="${esc(r.module_code)}" aria-label="${esc(r.module_name)} 사용 여부" ${(draft[r.module_code]??r.active_yn)==='Y'?'checked':''} ${fixedModule(r.module_code)&&moduleValue(r)==='N'?'disabled':''}></label>`;
 const filtered=rs=>rs.map(r=>({...r,category:categoryOf(r)})).filter(r=>!category||r.category===category);
-const sorted=rs=>rs.slice().sort((a,b)=>{const x=a[sort.key],y=b[sort.key];return sort.dir*(typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??''),'ko',{numeric:true}));});
+const categoryOrder=['Dashboard','기준정보','기초정보관리','영업관리','구매관리','재고관리','품질관리','대금·마감','운영·경영','시스템관리'];
+const categoryRank=c=>{const i=categoryOrder.indexOf(c);return i<0?999:i;};
+const sorted=rs=>rs.slice().sort((a,b)=>{if(sort.key==='display_order'){const g=categoryRank(a.category)-categoryRank(b.category)||String(a.category).localeCompare(String(b.category),'ko');if(g)return g;}const x=a[sort.key],y=b[sort.key];return sort.dir*(typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??''),'ko',{numeric:true}))||String(a.module_code).localeCompare(String(b.module_code));});
 const paged=rs=>{const p=paginateRecords(sorted(rs),pn);pn=p.pageNumber;return p;};
 const filterRow=()=>`<div class="usage-filter-row">${searchFields([{id:'module_category',label:'Category',type:'select',options:[...new Set(rows.map(categoryOf))]}],{module_category:categoryInput})}${action('검색','module-search',{variant:'primary'})}</div>`;
 
@@ -43,7 +46,7 @@ function render(){if(!allowed)return;
  if(mode==='modules'){
  const display=filtered(rows).map(r=>({...r,active_yn:draft[r.module_code]??r.active_yn}));const p=paged(display);
  const grid=dataTable({columns:[col('category','Category'),col('module_code','모듈코드'),col('module_name','모듈명'),{...col('active_yn','사용'),render:(_,r)=>choice(r)}],records:p.records,sort});
- children.push(panel({title:'사용모듈관리',kind:'usage-merged',meta:`전체 ${display.length}건`,tools:[],children:filterRow()+grid+pagination(p.pageNumber,p.pages)+notice('실제 DB 조회 전용입니다. 운영 전환 전에는 모듈 설정을 변경하지 않습니다.')}));
+ children.push(panel({title:'사용모듈관리',kind:'usage-merged',meta:`전체 ${display.length}건`,tools:[action('전체사용','module-all-y'),action('전체미사용','module-all-n'),action('수정취소','module-cancel',{disabled:!dirty()}),action('수정저장','module-save',{variant:'primary',disabled:!dirty()})],children:filterRow()+grid+pagination(p.pageNumber,p.pages)+notice('전체 버튼은 검색·페이지와 무관하게 전체 모듈에 적용됩니다. 독립 직송관리는 미사용만 허용합니다. 저장은 신규 DB 설정에 반영되며 기존 운영 PORTAL은 전환 전까지 변경되지 않습니다.')}));
  }else if(mode==='master'){const display=filtered(master);const p=paged(display);const grid=dataTable({columns:[col('category','Category'),col('module_code','모듈코드'),col('module_name','모듈명'),col('display_order','순서'),{...col('dev_status','개발상태'),render:v=>esc(({COMPLETED:'개발완료',PLANNED:'개발예정'})[v]??v)},col('web_url','WEB 주소'),col('active_yn','사용')],records:p.records,sort});children.push(panel({title:'모듈 기본정보관리',kind:'master-merged',meta:`전체 ${display.length}건`,tools:[],children:filterRow()+grid+pagination(p.pageNumber,p.pages)}));}
 
  else {
@@ -74,12 +77,23 @@ async function run(a,button){if(busy||!allowed)return;setBusy(true);message();tr
  if(a.startsWith('nav:')||a==='refresh'){if(cancelOK())await load(a==='refresh'?mode:a.slice(4));return;}
  if(a==='prev'||a==='next'){pn+=a==='prev'?-1:1;render();return;}
  if(mode==='support'&&a.startsWith('support:')){await supportAction(a);return;}
+ if(mode==='modules'&&(a==='module-all-y'||a==='module-all-n')){const v=a.endsWith('-y')?'Y':'N';draft=Object.fromEntries(rows.map(r=>[r.module_code,fixedModule(r.module_code)?'N':v]).filter(([c,next])=>rows.find(r=>r.module_code===c).active_yn!==next));render();return;}
+ if(mode==='modules'&&a==='module-cancel'){clearDraft();render();return;}
+ if(mode==='modules'&&a==='module-save'){
+  const items=Object.entries(draft).filter(([c,v])=>rows.some(r=>r.module_code===c&&r.active_yn!==v)&&(!fixedModule(c)||v==='N')).map(([module_code,active_yn])=>({module_code,active_yn}));
+  if(!items.length||!confirm(`신규 사용모듈 설정 ${items.length}건을 저장하시겠습니까?\n`+items.map(x=>`${x.module_code}: ${x.active_yn==='Y'?'사용':'미사용'}`).join('\n')))return;
+  const current=await rpc('rpc_admin_company_module_query',{p_erp_id:ERP_ID});
+  if(items.some(x=>!current.some(r=>r.module_code===x.module_code&&r.active_yn===rows.find(y=>y.module_code===x.module_code).active_yn))){message('다른 변경이 감지되었습니다. 수정취소 후 새로고침하십시오.',true);return;}
+  const count=await saveModuleSettings({p_erp_id:ERP_ID,p_items:items});
+  clearDraft();try{await load('modules');if(items.every(x=>rows.some(r=>r.module_code===x.module_code&&r.active_yn===x.active_yn)))message(`사용모듈 설정 저장 완료 (${count}건).`);else message('저장 후 설정이 달라졌습니다. 다시 확인하십시오.',true);}catch{message('저장 응답 확인됨. 새로고침하여 실제 설정을 확인하십시오.',true);}return;
+ }
  throw Error('운영 전환 전에는 조회만 가능합니다.');
- }catch(e){if(a==='support:save'){message('요청등록 결과 확인 필요. DB 등록권한 및 목록을 새로고침하여 확인하십시오.',true);return;}if(['42501','PGRST301','PGRST202','401','403'].includes(String(e.code))){await signOut();login('권한이 없거나 아직 DB 연계가 활성화되지 않았습니다.');}else message('조회 처리 실패. 권한 및 연결 상태를 확인하십시오.',true);}finally{setBusy(false);}}
+ }catch(e){if(a==='module-save'){message('저장 처리 실패 또는 결과 확인 필요. DB 권한 및 새로고침 결과를 확인하십시오.',true);return;}if(a==='support:save'){message('요청등록 결과 확인 필요. DB 등록권한 및 목록을 새로고침하여 확인하십시오.',true);return;}if(['42501','PGRST301','PGRST202','401','403'].includes(String(e.code))){await signOut();login('권한이 없거나 아직 DB 연계가 활성화되지 않았습니다.');}else message('조회 처리 실패. 권한 및 연결 상태를 확인하십시오.',true);}finally{setBusy(false);}}
 bindActions(app,run);
-bindInputs(app,(_,el)=>{if(busy||!allowed)return;if(el.dataset.filter==='module_category'){categoryInput=el.value;return;}if(mode==='support'&&supportView==='create'&&['support_mode','support_purpose'].includes(el.dataset.key)){draft[el.dataset.key]=el.value;syncDirtyButton(app,'support:save',validPurpose(draft)&&canCreate(scope,rows));}});
-logout.onclick=async()=>{if(busy)return;await signOut();location.reload();};
+bindInputs(app,(event,el)=>{if(busy||!allowed)return;if(el.dataset.filter==='module_category'){categoryInput=el.value;return;}if(mode==='modules'&&el.dataset.module&&event.type==='change'){const k=el.dataset.module,r=rows.find(x=>x.module_code===k);if(!r)return;const v=el.checked?'Y':'N';if(fixedModule(k)&&v==='Y'){el.checked=false;return;}if(r.active_yn===v)delete draft[k];else draft[k]=v;render();return;}if(mode==='support'&&supportView==='create'&&['support_mode','support_purpose'].includes(el.dataset.key)){draft[el.dataset.key]=el.value;syncDirtyButton(app,'support:save',validPurpose(draft)&&canCreate(scope,rows));}});
+logout.onclick=async()=>{if(busy||!cancelOK())return;await signOut();location.reload();};
 client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'&&allowed)login('로그인 세션이 종료되었습니다.');});
+window.addEventListener('beforeunload',e=>{if(allowed&&dirty()){e.preventDefault();e.returnValue='';}});
 login();
 $('guide-button').onclick=()=>$('admin-guide-dialog').showModal();
 $('guide-close').onclick=()=>$('admin-guide-dialog').close();
