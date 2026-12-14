@@ -8,7 +8,7 @@ if(!key||key.startsWith('sb_secret_'))throw Error('public key required');
 if(key.startsWith('eyJ')){const raw=key.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');if(JSON.parse(atob(raw)).role!=='anon')throw Error('anon key required');}
 else if(!key.startsWith('sb_publishable_'))throw Error('publishable key required');
 export const client=createClient(url.origin,key,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'hrcomp-system-admin-web04'}});
-const readOnly=new Set(['rpc_admin_module_query','rpc_admin_company_module_query','rpc_support_request_query','rpc_support_work_log_query']);
+const readOnly=new Set(['rpc_admin_module_query','rpc_admin_company_module_query','rpc_support_request_query','rpc_support_work_log_query','rpc_admin_company_admin_list']);
 export async function rpcRead(name,args={}){
  if(!readOnly.has(name))throw Error('WEB04 read-only: RPC not allowed');
  const {data,error}=await client.rpc(name,args);if(error)throw error;return data;

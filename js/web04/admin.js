@@ -1,13 +1,13 @@
-import {client, rpcRead, createSupportRequest, saveModuleSettings, checkConnection} from './api.js?v=04c1';
+import {client, rpcRead, createSupportRequest, saveModuleSettings, checkConnection} from './api.js?v=04d1';
 import {page,panel,form,dataTable,action,executionCell,paginateRecords,notice} from '../../common_v2/assemblies/components.js';
 import {esc,control,searchFields,pagination} from '../../common_v2/atoms/interactive.js';
 import {bindActions,bindInputs,syncDirtyButton} from '../../common_v2/atoms/actions.js';
 import {supportScreen,canCreate,validPurpose,validEnd,openState,statusOf} from './support.js?v=04b1';
-// WEB04C: real staged module settings; production authorization not cut over.
+// WEB04D: real staged module settings; production authorization not cut over.
 const ERP_ID=1, scope=Object.freeze({id:ERP_ID,company_code:'HRCOMP',company_name:'HR COMP ERP',active_yn:'Y'});
 const $=id=>document.getElementById(id), app=$('app'), auth=$('auth-panel'), status=$('portal-status'), logout=$('logout-button');
 let category='',categoryInput='',sort={key:'display_order',dir:1};
-const labels={master:'모듈 기본정보관리',modules:'사용모듈관리',support:'유지보수관리'};
+const labels={master:'모듈 기본정보관리',modules:'사용모듈관리',companyadmins:'회사관리자관리',support:'유지보수관리'};
 const col=(key,label)=>({key,label}); const flags=['Y','N'];
 let mode='modules',master=[],rows=[],draft={},original={},editor=null,supportView='list',selected=null,logs=[],more=false,pn=1,busy=false,allowed=false;
 const message=(s='',error=false)=>{status.textContent=s;status.classList.toggle('error',error)};
@@ -40,7 +40,7 @@ function login(msg=''){
 }
 async function signOut(){try{await client.auth.signOut({scope:'local'});}catch{/* in-memory session is also discarded by reload on explicit logout */}}
 async function start(){master=await verify();allowed=true;auth.hidden=true;auth.replaceChildren();app.hidden=false;logout.hidden=false;$('guide-button').hidden=false;$('user-label').textContent='SYSTEM ADMIN · 연결 검증';await load('modules');message();}
-async function load(next=mode){master=await verify();if(next!==mode){category='';categoryInput='';sort={key:'display_order',dir:1};}mode=next;pn=1;clearDraft();supportView='list';selected=null;logs=[];more=false;if(mode==='modules')rows=await rpc('rpc_admin_company_module_query',{p_erp_id:ERP_ID})??[];else if(mode==='support')rows=await rpc('rpc_support_request_query',{p_erp_id:ERP_ID})??[];else rows=master;render();}
+async function load(next=mode){master=await verify();if(next!==mode){category='';categoryInput='';sort={key:'display_order',dir:1};}mode=next;if(mode==='companyadmins')sort={key:'emp_no',dir:1};pn=1;clearDraft();supportView='list';selected=null;logs=[];more=false;if(mode==='modules')rows=await rpc('rpc_admin_company_module_query',{p_erp_id:ERP_ID})??[];else if(mode==='companyadmins')rows=await rpc('rpc_admin_company_admin_list')??[];else if(mode==='support')rows=await rpc('rpc_support_request_query',{p_erp_id:ERP_ID})??[];else rows=master;render();}
 function render(){if(!allowed)return;
  const children=[panel({title:'시스템관리 메뉴',kind:'admin-nav',tools:Object.entries(labels).map(([k,v])=>action(v,'nav:'+k,{variant:mode===k?'primary':'secondary'}))})];
  if(mode==='modules'){
@@ -49,6 +49,7 @@ function render(){if(!allowed)return;
  children.push(panel({title:'사용모듈관리',kind:'usage-merged',meta:`전체 ${display.length}건`,tools:[action('전체사용','module-all-y'),action('전체미사용','module-all-n'),action('수정취소','module-cancel',{disabled:!dirty()}),action('수정저장','module-save',{variant:'primary',disabled:!dirty()})],children:filterRow()+grid+pagination(p.pageNumber,p.pages)+notice('전체 버튼은 검색·페이지와 무관하게 전체 모듈에 적용됩니다. 독립 직송관리는 미사용만 허용합니다. 저장은 신규 DB 설정에 반영되며 기존 운영 PORTAL은 전환 전까지 변경되지 않습니다.')}));
  }else if(mode==='master'){const display=filtered(master);const p=paged(display);const grid=dataTable({columns:[col('category','Category'),col('module_code','모듈코드'),col('module_name','모듈명'),col('display_order','순서'),{...col('dev_status','개발상태'),render:v=>esc(({COMPLETED:'개발완료',PLANNED:'개발예정'})[v]??v)},col('web_url','WEB 주소'),col('active_yn','사용')],records:p.records,sort});children.push(panel({title:'모듈 기본정보관리',kind:'master-merged',meta:`전체 ${display.length}건`,tools:[],children:filterRow()+grid+pagination(p.pageNumber,p.pages)}));}
 
+ else if(mode==='companyadmins'){const p=paged(rows);const grid=dataTable({columns:[col('emp_no','사번'),col('emp_name','관리자명'),col('email','이메일'),col('user_role','권한'),col('access_active_yn','접속 사용'),{...col('valid_admin','유효 관리자'),render:v=>esc(v===true?'정상':'확인 필요')}],records:p.records,sort});children.push(panel({title:'회사관리자관리',meta:`전체 ${rows.length}건`,children:grid+pagination(p.pageNumber,p.pages)+notice(rows.some(r=>r.valid_admin===true)?'유효한 회사 ADMIN이 설정되어 있습니다. 권한 변경은 회사 ERP에서 수행합니다.':'유효한 회사 ADMIN을 확인하십시오. 이 화면에서는 수정할 수 없습니다.')}));}
  else {
  children.push(...supportScreen({company:scope,rows,view:supportView,selected,draft,logs,more,pageNumber:pn,preview:false}));
  }
