@@ -18,3 +18,12 @@
 #app .usage-merged .cv2-auth-permission.is-changed{border-color:#235fa5}
 #app .usage-merged .cv2-auth-permission.is-fixed{background:#e9edf2;color:#596779;border-color:#c3cbd5}
 #app .usage-merged .cv2-message{margin:10px 0 0}
+
+/* ADMIN viewport: no forced page scrollbar; preserve natural overflow for short screens/detail. */
+html{overflow-y:auto;scrollbar-gutter:auto}
+#app>.cv2-app{padding-top:12px;padding-bottom:8px}
+#app .cv2-pagehead{margin-bottom:12px}
+#app>.cv2-app>.cv2-card:last-child{margin-bottom:0}
+#auth-panel{padding:1px 12px}
+#auth-panel .login-card{margin:40px auto}
+@media(max-height:600px){#auth-panel .login-card{margin:16px auto}}

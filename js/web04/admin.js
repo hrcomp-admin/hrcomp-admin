@@ -1,8 +1,9 @@
 import {client, rpcRead, createSupportRequest, saveModuleSettings, endSupportRequest} from './api.js?v=04e1';
-import {page,panel,form,dataTable,action,executionCell,paginateRecords,notice} from '../../common_v2/assemblies/components.js';
+import {page,panel,form,dataTable,action,executionCell,notice} from '../../common_v2/assemblies/components.js';
 import {esc,control,searchFields,pagination} from '../../common_v2/atoms/interactive.js';
 import {bindActions,bindInputs,syncDirtyButton} from '../../common_v2/atoms/actions.js';
-import {supportScreen,canCreate,validPurpose,validEnd,openState,statusOf} from './support.js?v=04e1';
+import {supportScreen,canCreate,validPurpose,validEnd,openState,statusOf} from './support.js?v=04e3';
+import {MAX_PAGE_SIZE,paginateAdmin,fitAdminPageSize} from './layout.js?v=04e3';
 // WEB04E: real staged module settings; production authorization not cut over.
 const ERP_ID=1, scope=Object.freeze({id:ERP_ID,company_code:'HRCOMP',company_name:'HR COMP ERP',active_yn:'Y'});
 const $=id=>document.getElementById(id), app=$('app'), auth=$('auth-panel'), status=$('portal-status'), logout=$('logout-button');
@@ -10,7 +11,22 @@ let category='',categoryInput='',sort={key:'display_order',dir:1};
 const labels={master:'모듈 기본정보관리',modules:'사용모듈관리',companyadmins:'회사관리자관리',support:'유지보수관리'};
 const col=(key,label)=>({key,label}); const flags=['Y','N'];
 let mode='modules',master=[],rows=[],draft={},original={},editor=null,supportView='list',selected=null,logs=[],more=false,pn=1,busy=false,allowed=false;
-const message=(s='',error=false)=>{status.textContent=s;status.classList.toggle('error',error)};
+let pageSize=MAX_PAGE_SIZE,fitFrame=0;
+const isList=()=>allowed&&(mode!=='support'||supportView==='list');
+// Only reflow lists. Long detail/form screens retain normal scrolling and all controls.
+function fitList(){
+ if(!isList())return;
+ const size=fitAdminPageSize(app);
+ if(size===null||size===pageSize)return;
+ const first=(pn-1)*pageSize;
+ pageSize=size;pn=Math.floor(first/pageSize)+1;
+ render(false);
+}
+function scheduleFit(){
+ if(fitFrame)cancelAnimationFrame(fitFrame);
+ fitFrame=requestAnimationFrame(()=>{fitFrame=0;fitList();});
+}
+const message=(s='',error=false)=>{status.textContent=s;status.classList.toggle('error',error);scheduleFit()};
 const dirty=()=>JSON.stringify(draft)!==JSON.stringify(original);
 const cancelOK=()=>!dirty()||window.confirm('저장하지 않은 변경사항을 취소하시겠습니까?');
 const clearDraft=()=>{draft={};original={};editor=null;};
@@ -28,7 +44,7 @@ const filtered=rs=>rs.map(r=>({...r,category:categoryOf(r)})).filter(r=>!categor
 const categoryOrder=['Dashboard','기준정보','기초정보관리','영업관리','구매관리','재고관리','품질관리','대금·마감','운영·경영','시스템관리'];
 const categoryRank=c=>{const i=categoryOrder.indexOf(c);return i<0?999:i;};
 const sorted=rs=>rs.slice().sort((a,b)=>{if(sort.key==='display_order'){const g=categoryRank(a.category)-categoryRank(b.category)||String(a.category).localeCompare(String(b.category),'ko');if(g)return g;}const x=a[sort.key],y=b[sort.key];return sort.dir*(typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??''),'ko',{numeric:true}))||String(a.module_code).localeCompare(String(b.module_code));});
-const paged=rs=>{const p=paginateRecords(sorted(rs),pn);pn=p.pageNumber;return p;};
+const paged=rs=>{const p=paginateAdmin(sorted(rs),pn,pageSize);pn=p.pageNumber;return p;};
 const filterRow=()=>`<div class="usage-filter-row">${searchFields([{id:'module_category',label:'Category',type:'select',options:[...new Set(rows.map(categoryOf))]}],{module_category:categoryInput})}${action('검색','module-search',{variant:'primary'})}</div>`;
 
 function login(msg=''){
@@ -40,7 +56,7 @@ function login(msg=''){
 async function signOut(){try{await client.auth.signOut({scope:'local'});}catch{/* in-memory session is also discarded by reload on explicit logout */}}
 async function start(){master=await verify();allowed=true;auth.hidden=true;auth.replaceChildren();app.hidden=false;logout.hidden=false;$('guide-button').hidden=false;$('user-label').textContent='SYSTEM ADMIN · 연결 검증';await load('modules');message();}
 async function load(next=mode){master=await verify();if(next!==mode){category='';categoryInput='';sort={key:'display_order',dir:1};}mode=next;if(mode==='companyadmins')sort={key:'emp_no',dir:1};pn=1;clearDraft();supportView='list';selected=null;logs=[];more=false;if(mode==='modules')rows=await rpc('rpc_admin_company_module_query',{p_erp_id:ERP_ID})??[];else if(mode==='companyadmins')rows=await rpc('rpc_admin_company_admin_list')??[];else if(mode==='support')rows=await rpc('rpc_support_request_query',{p_erp_id:ERP_ID})??[];else rows=master;render();}
-function render(){if(!allowed)return;
+function render(refit=true){if(!allowed)return;
  const children=[panel({title:'시스템관리 메뉴',kind:'admin-nav',tools:Object.entries(labels).map(([k,v])=>action(v,'nav:'+k,{variant:mode===k?'primary':'secondary'}))})];
  if(mode==='modules'){
  const display=filtered(rows).map(r=>({...r,active_yn:draft[r.module_code]??r.active_yn}));const p=paged(display);
@@ -50,10 +66,12 @@ function render(){if(!allowed)return;
 
  else if(mode==='companyadmins'){const p=paged(rows);const grid=dataTable({columns:[col('emp_no','사번'),col('emp_name','관리자명'),col('email','이메일'),col('user_role','권한'),col('access_active_yn','접속 사용'),{...col('valid_admin','유효 관리자'),render:v=>esc(v===true?'정상':'확인 필요')}],records:p.records,sort});children.push(panel({title:'회사관리자관리',meta:`전체 ${rows.length}건`,children:grid+pagination(p.pageNumber,p.pages)+notice(rows.some(r=>r.valid_admin===true)?'유효한 회사 ADMIN이 설정되어 있습니다. 권한 변경은 회사 ERP에서 수행합니다.':'유효한 회사 ADMIN을 확인하십시오. 이 화면에서는 수정할 수 없습니다.')}));}
  else {
- children.push(...supportScreen({company:scope,rows,view:supportView,selected,draft,logs,more,pageNumber:pn,preview:false}));
+ if(supportView==='list')pn=paginateAdmin(rows,pn,pageSize).pageNumber;
+ children.push(...supportScreen({company:scope,rows,view:supportView,selected,draft,logs,more,pageNumber:pn,pageSize,preview:false}));
  }
  app.innerHTML=page({title:labels[mode],primary:[],hiddenHeaderActions:['reset','close'],children});
  if(editor==='edit'){const input=app.querySelector('[data-key="module_code"]');if(input)input.disabled=true;}
+ if(refit)fitList();
 }
 const find=id=>rows.find(r=>r.request_id===id);
 // Refresh approvals/expiry without overwriting any input or leaving support mode.
@@ -74,6 +92,7 @@ async function pollSupport(){
 }
 window.setInterval(()=>void pollSupport(),5000);
 window.addEventListener('focus',()=>void pollSupport());
+window.addEventListener('resize',scheduleFit);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pollSupport();});
 async function supportAction(a){const [_,op,id]=a.split(':');
  if(op==='back'){if(cancelOK())await load('support');return;}
