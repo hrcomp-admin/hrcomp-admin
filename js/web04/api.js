@@ -21,3 +21,8 @@ export async function checkConnection(){const r=await fetch(url.origin+'/auth/v1
 export async function saveModuleSettings(args){
  const {data,error}=await client.rpc('rpc_admin_company_module_save',args);if(error)throw error;return data;
 }
+
+// H57 already enables the actor-checked termination RPC.
+export async function endSupportRequest(args){
+ const {error}=await client.rpc('rpc_support_request_end',args);if(error)throw error;
+}
