@@ -1,9 +1,9 @@
-import {client, rpcRead, checkConnection} from './api.js';
+import {client, rpcRead, createSupportRequest, checkConnection} from './api.js?v=04b1';
 import {page,panel,form,dataTable,action,executionCell,paginateRecords,notice} from '../../common_v2/assemblies/components.js';
 import {esc,control,searchFields,pagination} from '../../common_v2/atoms/interactive.js';
 import {bindActions,bindInputs,syncDirtyButton} from '../../common_v2/atoms/actions.js';
-import {supportScreen,canCreate,validPurpose,validEnd,openState,statusOf} from './support.js';
-// WEB04: live Auth and read-only RPC verification. Writes blocked pending cutover.
+import {supportScreen,canCreate,validPurpose,validEnd,openState,statusOf} from './support.js?v=04b1';
+// WEB04B: live reads and pending support request creation only.
 const ERP_ID=1, scope=Object.freeze({id:ERP_ID,company_code:'HRCOMP',company_name:'HR COMP ERP',active_yn:'Y'});
 const $=id=>document.getElementById(id), app=$('app'), auth=$('auth-panel'), status=$('portal-status'), logout=$('logout-button');
 let category='',categoryInput='',sort={key:'display_order',dir:1};
@@ -36,7 +36,7 @@ function login(msg=''){
  $('login-form').onsubmit=async e=>{e.preventDefault();const b=$('login-button');b.disabled=true;$('connection-button').disabled=true;try{const {error}=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('pw').value});$('pw').value='';if(error)throw error;await start();}catch{await signOut();login('로그인 또는 SYSTEM ADMIN 권한 확인 실패. 전용 계정과 DB 적용 상태를 확인하십시오.');}finally{b.disabled=false;}};
 }
 async function signOut(){try{await client.auth.signOut({scope:'local'});}catch{/* in-memory session is also discarded by reload on explicit logout */}}
-async function start(){master=await verify();allowed=true;auth.hidden=true;auth.replaceChildren();app.hidden=false;logout.hidden=false;$('guide-button').hidden=false;$('user-label').textContent='SYSTEM ADMIN · 조회 검증';await load('modules');}
+async function start(){master=await verify();allowed=true;auth.hidden=true;auth.replaceChildren();app.hidden=false;logout.hidden=false;$('guide-button').hidden=false;$('user-label').textContent='SYSTEM ADMIN · 연결 검증';await load('modules');message();}
 async function load(next=mode){master=await verify();if(next!==mode){category='';categoryInput='';sort={key:'display_order',dir:1};}mode=next;pn=1;clearDraft();supportView='list';selected=null;logs=[];more=false;if(mode==='modules')rows=await rpc('rpc_admin_company_module_query',{p_erp_id:ERP_ID})??[];else if(mode==='support')rows=await rpc('rpc_support_request_query',{p_erp_id:ERP_ID})??[];else rows=master;render();}
 function render(){if(!allowed)return;
  const children=[panel({title:'시스템관리 메뉴',kind:'admin-nav',tools:Object.entries(labels).map(([k,v])=>action(v,'nav:'+k,{variant:mode===k?'primary':'secondary'}))})];
@@ -47,14 +47,23 @@ function render(){if(!allowed)return;
  }else if(mode==='master'){const display=filtered(master);const p=paged(display);const grid=dataTable({columns:[col('category','Category'),col('module_code','모듈코드'),col('module_name','모듈명'),col('display_order','순서'),{...col('dev_status','개발상태'),render:v=>esc(({COMPLETED:'개발완료',PLANNED:'개발예정'})[v]??v)},col('web_url','WEB 주소'),col('active_yn','사용')],records:p.records,sort});children.push(panel({title:'모듈 기본정보관리',kind:'master-merged',meta:`전체 ${display.length}건`,tools:[],children:filterRow()+grid+pagination(p.pageNumber,p.pages)}));}
 
  else {
- children.push(...supportScreen({company:scope,rows,view:supportView,selected,draft,logs,more,pageNumber:pn,preview:false,readOnly:true}));
+ children.push(...supportScreen({company:scope,rows,view:supportView,selected,draft,logs,more,pageNumber:pn,preview:false}));
  }
  app.innerHTML=page({title:labels[mode],primary:[],hiddenHeaderActions:['reset','close'],children});
  if(editor==='edit'){const input=app.querySelector('[data-key="module_code"]');if(input)input.disabled=true;}
 }
 const find=id=>rows.find(r=>r.request_id===id);
 async function supportAction(a){const [_,op,id]=a.split(':');
- if(op==='back'){await load('support');return;}
+ if(op==='back'){if(cancelOK())await load('support');return;}
+ if(op==='create'){if(!canCreate(scope,rows))return;supportView='create';draft={support_mode:'READ',support_purpose:''};original={...draft};render();return;}
+ if(op==='save'){if(supportView!=='create'||!validPurpose(draft)||!canCreate(scope,rows))return;
+  if(!window.confirm('실제 유지보수 요청을 등록하시겠습니까? 승인대기 상태로 저장됩니다.'))return;
+  const id=await createSupportRequest({p_erp_id:ERP_ID,p_purpose:draft.support_purpose.trim(),p_requested_mode:draft.support_mode});
+  if(typeof id!=='string'||!/^[0-9a-f-]{36}$/i.test(id))throw Error('요청등록 응답 확인 필요');
+  clearDraft();
+  try{await load('support');message('유지보수 요청등록 완료. 승인대기 상태입니다.');}catch{message('요청등록 응답 확인됨. 목록 새로고침 후 확인하십시오.',true);}
+  return;}
+
  if(op==='detail'){if(!find(id))return;logs=await rpc('rpc_support_work_log_query',{p_request_id:id,p_before_id:null})??[];selected=id;supportView='detail';more=logs.length===200;clearDraft();render();return;}
  if(op==='more'&&selected&&more&&logs.length){const next=await rpc('rpc_support_work_log_query',{p_request_id:selected,p_before_id:logs.at(-1).id})??[];logs.push(...next);more=next.length===200;render();return;}
  throw Error('운영 전환 전에는 조회만 가능합니다.');
@@ -62,13 +71,13 @@ async function supportAction(a){const [_,op,id]=a.split(':');
 async function run(a,button){if(busy||!allowed)return;setBusy(true);message();try{
  if(button?.dataset.sort&&mode!=='support'){const key=button.dataset.sort;sort={key,dir:sort.key===key?-sort.dir:1};pn=1;render();return;}
  if(a==='module-search'){category=categoryInput;pn=1;render();return;}
- if(a.startsWith('nav:')||a==='refresh'){await load(a==='refresh'?mode:a.slice(4));return;}
+ if(a.startsWith('nav:')||a==='refresh'){if(cancelOK())await load(a==='refresh'?mode:a.slice(4));return;}
  if(a==='prev'||a==='next'){pn+=a==='prev'?-1:1;render();return;}
  if(mode==='support'&&a.startsWith('support:')){await supportAction(a);return;}
  throw Error('운영 전환 전에는 조회만 가능합니다.');
- }catch(e){if(['42501','PGRST301','PGRST202','401','403'].includes(String(e.code))){await signOut();login('권한이 없거나 아직 DB 연계가 활성화되지 않았습니다.');}else message('조회 처리 실패. 권한 및 연결 상태를 확인하십시오.',true);}finally{setBusy(false);}}
+ }catch(e){if(a==='support:save'){message('요청등록 결과 확인 필요. DB 등록권한 및 목록을 새로고침하여 확인하십시오.',true);return;}if(['42501','PGRST301','PGRST202','401','403'].includes(String(e.code))){await signOut();login('권한이 없거나 아직 DB 연계가 활성화되지 않았습니다.');}else message('조회 처리 실패. 권한 및 연결 상태를 확인하십시오.',true);}finally{setBusy(false);}}
 bindActions(app,run);
-bindInputs(app,(_,el)=>{if(!busy&&allowed&&el.dataset.filter==='module_category')categoryInput=el.value;});
+bindInputs(app,(_,el)=>{if(busy||!allowed)return;if(el.dataset.filter==='module_category'){categoryInput=el.value;return;}if(mode==='support'&&supportView==='create'&&['support_mode','support_purpose'].includes(el.dataset.key)){draft[el.dataset.key]=el.value;syncDirtyButton(app,'support:save',validPurpose(draft)&&canCreate(scope,rows));}});
 logout.onclick=async()=>{if(busy)return;await signOut();location.reload();};
 client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'&&allowed)login('로그인 세션이 종료되었습니다.');});
 login();
