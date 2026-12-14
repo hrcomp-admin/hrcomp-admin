@@ -1,1 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="10" fill="#087f70"/><text x="40" y="40" dominant-baseline="central" fill="white" font-family="Arial,sans-serif" font-size="26" font-weight="bold" text-anchor="middle">HBH</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="HR COMP">
+  <rect width="64" height="64" rx="13" fill="#17365D"/>
+  <text x="32" y="41" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="29" font-weight="700" letter-spacing="-1.5" fill="#FFFFFF">HR</text>
+</svg>
