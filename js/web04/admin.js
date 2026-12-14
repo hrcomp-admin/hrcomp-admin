@@ -1,4 +1,4 @@
-import {client, rpcRead, createSupportRequest, saveModuleSettings, endSupportRequest, checkConnection} from './api.js?v=04e1';
+import {client, rpcRead, createSupportRequest, saveModuleSettings, endSupportRequest} from './api.js?v=04e1';
 import {page,panel,form,dataTable,action,executionCell,paginateRecords,notice} from '../../common_v2/assemblies/components.js';
 import {esc,control,searchFields,pagination} from '../../common_v2/atoms/interactive.js';
 import {bindActions,bindInputs,syncDirtyButton} from '../../common_v2/atoms/actions.js';
@@ -33,10 +33,9 @@ const filterRow=()=>`<div class="usage-filter-row">${searchFields([{id:'module_c
 
 function login(msg=''){
  allowed=false;clearDraft();master=[];rows=[];logs=[];app.hidden=true;app.replaceChildren();logout.hidden=true;$('guide-button').hidden=true;$('user-label').textContent='';auth.hidden=false;
- auth.innerHTML='<div class="login-card"><div class="login-brand">HR COMP ERP · 실제 연결</div><h2>시스템 관리자 로그인</h2><p>연결 검증 단계입니다. 전용 계정과 DB 권한 활성화 후 로그인할 수 있습니다.</p><button id="connection-button" type="button">Supabase 연결 확인</button><form id="login-form"><label for="email">이메일</label><input id="email" type="email" autocomplete="username" required><label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="current-password" required><button id="login-button" type="submit">로그인</button></form></div>';
+ auth.innerHTML='<div class="login-card"><div class="login-brand">HR COMP ERP · 실제 연결</div><h2>시스템 관리자 로그인</h2><form id="login-form"><label for="email">이메일</label><input id="email" type="email" autocomplete="username" required><label for="pw">비밀번호</label><input id="pw" type="password" autocomplete="current-password" required><button id="login-button" type="submit">로그인</button></form></div>';
  message(msg,!!msg);
- $('connection-button').onclick=async()=>{const b=$('connection-button');b.disabled=true;try{await checkConnection();message('Supabase AUTH 연결 정상 (공개 설정 응답 확인). 관리자 권한은 별도 확인 필요.');}catch{message('Supabase AUTH 연결 확인 실패. 네트워크와 설정을 확인하십시오.',true);}finally{b.disabled=false;}};
- $('login-form').onsubmit=async e=>{e.preventDefault();const b=$('login-button');b.disabled=true;$('connection-button').disabled=true;try{const {error}=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('pw').value});$('pw').value='';if(error)throw error;await start();}catch{await signOut();login('로그인 또는 SYSTEM ADMIN 권한 확인 실패. 전용 계정과 DB 적용 상태를 확인하십시오.');}finally{b.disabled=false;}};
+ $('login-form').onsubmit=async e=>{e.preventDefault();const b=$('login-button');b.disabled=true;try{const {error}=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('pw').value});$('pw').value='';if(error)throw error;await start();}catch{await signOut();login('로그인 또는 SYSTEM ADMIN 권한 확인 실패. 전용 계정과 DB 적용 상태를 확인하십시오.');}finally{b.disabled=false;}};
 }
 async function signOut(){try{await client.auth.signOut({scope:'local'});}catch{/* in-memory session is also discarded by reload on explicit logout */}}
 async function start(){master=await verify();allowed=true;auth.hidden=true;auth.replaceChildren();app.hidden=false;logout.hidden=false;$('guide-button').hidden=false;$('user-label').textContent='SYSTEM ADMIN · 연결 검증';await load('modules');message();}
