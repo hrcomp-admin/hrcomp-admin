@@ -26,3 +26,8 @@ export async function saveModuleSettings(args){
 export async function endSupportRequest(args){
  const {error}=await client.rpc('rpc_support_request_end',args);if(error)throw error;
 }
+
+// H59: single-item guarded registration/edit, no direct grant on private save RPC.
+export async function saveModuleMaster(args){
+ const {data,error}=await client.rpc('rpc_admin_module_master_write',args);if(error)throw error;return data;
+}
